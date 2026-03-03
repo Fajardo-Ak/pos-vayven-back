@@ -6,15 +6,18 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AppService = void 0;
+exports.OperadoresModule = void 0;
 const common_1 = require("@nestjs/common");
-let AppService = class AppService {
-    getHello() {
-        return 'Hello World!';
-    }
+const operadores_service_1 = require("./operadores.service");
+const operadores_controller_1 = require("./operadores.controller");
+let OperadoresModule = class OperadoresModule {
 };
-exports.AppService = AppService;
-exports.AppService = AppService = __decorate([
-    (0, common_1.Injectable)()
-], AppService);
-//# sourceMappingURL=app.service.js.map
+exports.OperadoresModule = OperadoresModule;
+exports.OperadoresModule = OperadoresModule = __decorate([
+    (0, common_1.Module)({
+        controllers: [operadores_controller_1.OperadoresController],
+        providers: [operadores_service_1.OperadoresService],
+        exports: [operadores_service_1.OperadoresService],
+    })
+], OperadoresModule);
+//# sourceMappingURL=operadores.module.js.map
