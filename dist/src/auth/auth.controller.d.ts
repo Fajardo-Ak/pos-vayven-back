@@ -7,4 +7,11 @@ export declare class AuthController {
         access_token: string;
         refresh_token: string;
     }>;
+    logout(req: any): Promise<{
+        mensaje: string;
+    }>;
+    refreshTokens(refreshToken: string): Promise<{
+        access_token: string;
+        refresh_token: string;
+    }>;
 }

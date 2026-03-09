@@ -9,4 +9,8 @@ export declare class OperadoresController {
             numeroOperador: string;
         };
     }>;
+    obtenerPerfil(req: any): {
+        mensaje: string;
+        operador: any;
+    };
 }

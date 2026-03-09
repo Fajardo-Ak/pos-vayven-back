@@ -87,6 +87,54 @@ let AuthService = class AuthService {
             refresh_token: refreshToken,
         };
     }
+    async logout(operadorId) {
+        await this.prisma.operador.updateMany({
+            where: {
+                id: operadorId,
+                hashedRefreshToken: { not: null },
+            },
+            data: { hashedRefreshToken: null },
+        });
+        return { mensaje: 'Sesión finalizada de manera segura en el servidor' };
+    }
+    async refreshTokens(refreshToken) {
+        try {
+            const payload = this.jwtService.verify(refreshToken, {
+                secret: this.configService.get('JWT_REFRESH_SECRET'),
+            });
+            const operador = await this.prisma.operador.findUnique({
+                where: { id: payload.sub },
+            });
+            if (!operador || !operador.hashedRefreshToken) {
+                throw new common_1.ForbiddenException('Acceso denegado');
+            }
+            const isRefreshTokenValid = await bcrypt.compare(refreshToken, operador.hashedRefreshToken);
+            if (!isRefreshTokenValid) {
+                throw new common_1.ForbiddenException('Acceso denegado');
+            }
+            const newPayload = {
+                sub: operador.id,
+                numeroOperador: operador.numeroOperador,
+            };
+            const newAccessToken = this.jwtService.sign(newPayload);
+            const newRefreshToken = this.jwtService.sign(newPayload, {
+                secret: this.configService.get('JWT_REFRESH_SECRET'),
+                expiresIn: '7d',
+            });
+            const hashedRefreshToken = await bcrypt.hash(newRefreshToken, 10);
+            await this.prisma.operador.update({
+                where: { id: operador.id },
+                data: { hashedRefreshToken },
+            });
+            return {
+                access_token: newAccessToken,
+                refresh_token: newRefreshToken,
+            };
+        }
+        catch (e) {
+            throw new common_1.ForbiddenException('Refresh token inválido o expirado');
+        }
+    }
 };
 exports.AuthService = AuthService;
 exports.AuthService = AuthService = __decorate([

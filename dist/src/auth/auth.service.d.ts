@@ -11,4 +11,11 @@ export declare class AuthService {
         access_token: string;
         refresh_token: string;
     }>;
+    logout(operadorId: number): Promise<{
+        mensaje: string;
+    }>;
+    refreshTokens(refreshToken: string): Promise<{
+        access_token: string;
+        refresh_token: string;
+    }>;
 }
