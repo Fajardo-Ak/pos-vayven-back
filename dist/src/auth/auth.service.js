@@ -64,7 +64,7 @@ let AuthService = class AuthService {
         if (!operador || !operador.activo) {
             throw new common_1.UnauthorizedException('Credenciales inválidas o acceso suspendido');
         }
-        const passwordValida = await bcrypt.compare(loginDto.password, operador.passwordHash);
+        const passwordValida = await bcrypt.compare(loginDto.password, operador.password);
         if (!passwordValida) {
             throw new common_1.UnauthorizedException('Credenciales inválidas');
         }

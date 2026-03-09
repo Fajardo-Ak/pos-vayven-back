@@ -60,11 +60,11 @@ let OperadoresService = class OperadoresService {
         if (existe) {
             throw new common_1.ConflictException('El operador de prueba ya existe');
         }
-        const passwordHash = await bcrypt.hash(passwordPlana, 10);
+        const password = await bcrypt.hash(passwordPlana, 10);
         const nuevoOperador = await this.prisma.operador.create({
             data: {
                 numeroOperador,
-                passwordHash,
+                password,
             },
         });
         return {

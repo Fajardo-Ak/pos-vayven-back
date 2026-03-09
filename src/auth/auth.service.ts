@@ -30,7 +30,7 @@ export class AuthService {
 
     const passwordValida = await bcrypt.compare(
       loginDto.password,
-      operador.passwordHash,
+      operador.password,
     );
 
     if (!passwordValida) {

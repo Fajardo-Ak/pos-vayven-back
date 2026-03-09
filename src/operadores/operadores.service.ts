@@ -20,13 +20,13 @@ export class OperadoresService {
     }
 
     // Encriptamos la contraseña con bcrypt
-    const passwordHash = await bcrypt.hash(passwordPlana, 10);
+    const password = await bcrypt.hash(passwordPlana, 10);
 
     // Guardamos
     const nuevoOperador = await this.prisma.operador.create({
       data: {
         numeroOperador,
-        passwordHash,
+        password,
         // activo es true por defecto, id es autoincremental
       },
     });
