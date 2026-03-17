@@ -14,6 +14,7 @@ const app_service_1 = require("./app.service");
 const operadores_module_1 = require("./operadores/operadores.module");
 const auth_module_1 = require("./auth/auth.module");
 const prisma_module_1 = require("./prisma/prisma.module");
+const transacciones_module_1 = require("./transacciones/transacciones.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -22,6 +23,7 @@ exports.AppModule = AppModule = __decorate([
         imports: [
             config_1.ConfigModule.forRoot({ isGlobal: true }),
             operadores_module_1.OperadoresModule,
+            transacciones_module_1.TransaccionesModule,
             auth_module_1.AuthModule,
             prisma_module_1.PrismaModule,
         ],

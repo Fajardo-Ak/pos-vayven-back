@@ -1,0 +1,20 @@
+import { TransaccionesService } from './transacciones.service';
+export declare class TransaccionesController {
+    private readonly transaccionesService;
+    constructor(transaccionesService: TransaccionesService);
+    crearTarjetaPrueba(): Promise<{
+        mensaje: string;
+        tarjeta: {
+            id: number;
+            numeroSerie: string;
+            telefono: string | null;
+            saldo: number;
+            activa: boolean;
+        };
+    }>;
+    recargar(body: any, req: any): Promise<{
+        mensaje: string;
+        nuevoSaldo: number;
+        ticketId: number;
+    }>;
+}
