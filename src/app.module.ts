@@ -6,6 +6,7 @@ import { OperadoresModule } from './operadores/operadores.module';
 import { AuthModule } from './auth/auth.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { TransaccionesModule } from './transacciones/transacciones.module';
+import { TurnosModule } from './turnos/turnos.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { TransaccionesModule } from './transacciones/transacciones.module';
     TransaccionesModule,
     AuthModule,
     PrismaModule,
+    TurnosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

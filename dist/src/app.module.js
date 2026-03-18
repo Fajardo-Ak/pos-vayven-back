@@ -15,6 +15,7 @@ const operadores_module_1 = require("./operadores/operadores.module");
 const auth_module_1 = require("./auth/auth.module");
 const prisma_module_1 = require("./prisma/prisma.module");
 const transacciones_module_1 = require("./transacciones/transacciones.module");
+const turnos_module_1 = require("./turnos/turnos.module");
 let AppModule = class AppModule {
 };
 exports.AppModule = AppModule;
@@ -26,6 +27,7 @@ exports.AppModule = AppModule = __decorate([
             transacciones_module_1.TransaccionesModule,
             auth_module_1.AuthModule,
             prisma_module_1.PrismaModule,
+            turnos_module_1.TurnosModule,
         ],
         controllers: [app_controller_1.AppController],
         providers: [app_service_1.AppService],
