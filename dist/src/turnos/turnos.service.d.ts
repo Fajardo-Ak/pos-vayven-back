@@ -25,10 +25,22 @@ export interface TurnoActivoResponse {
     estado: string;
     fechaInicio: Date;
 }
+export interface EntradaActividadReciente {
+    id: number;
+    total: number;
+    metodoPago: string;
+    fecha: Date;
+}
+export interface ResumenDashboardResponse {
+    turnoId: number;
+    totalRecaudado: number;
+    actividadReciente: EntradaActividadReciente[];
+}
 export declare class TurnosService {
     private readonly prisma;
     constructor(prisma: PrismaService);
     obtenerTurnoActivo(operadorId: number): Promise<TurnoActivoResponse>;
+    obtenerResumenDashboard(operadorId: number): Promise<ResumenDashboardResponse>;
     obtenerHistorialPorTurno(turnoId: number, metodoPago?: MetodoPago): Promise<HistorialTurnoResponse>;
     cerrarTurno(turnoId: number): Promise<CierreTurnoResponse>;
     private calcularTotalesPorTurno;

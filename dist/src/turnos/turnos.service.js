@@ -20,10 +20,7 @@ let TurnosService = class TurnosService {
     }
     async obtenerTurnoActivo(operadorId) {
         const turno = await this.prisma.turno.findFirst({
-            where: {
-                operadorId,
-                estado: 'ABIERTO',
-            },
+            where: { operadorId, estado: 'ABIERTO' },
             orderBy: { fechaInicio: 'desc' },
         });
         if (!turno) {
@@ -35,6 +32,34 @@ let TurnosService = class TurnosService {
             fechaInicio: turno.fechaInicio,
         };
     }
+    async obtenerResumenDashboard(operadorId) {
+        const turno = await this.prisma.turno.findFirst({
+            where: { operadorId, estado: 'ABIERTO' },
+            orderBy: { fechaInicio: 'desc' },
+        });
+        if (!turno) {
+            return { turnoId: 0, totalRecaudado: 0, actividadReciente: [] };
+        }
+        const agregado = await this.prisma.transaccion.aggregate({
+            where: { turnoId: turno.id, estado: 'COMPLETADA' },
+            _sum: { total: true },
+        });
+        const totalRecaudado = Number(agregado._sum.total ?? 0);
+        const transacciones = await this.prisma.transaccion.findMany({
+            where: { turnoId: turno.id },
+            orderBy: { fecha: 'desc' },
+            take: 5,
+            select: { id: true, total: true, metodoPago: true, fecha: true },
+        });
+        return {
+            turnoId: turno.id,
+            totalRecaudado,
+            actividadReciente: transacciones.map((tx) => ({
+                ...tx,
+                total: Number(tx.total),
+            })),
+        };
+    }
     async obtenerHistorialPorTurno(turnoId, metodoPago) {
         const turno = await this.prisma.turno.findUnique({
             where: { id: turnoId },
@@ -43,17 +68,9 @@ let TurnosService = class TurnosService {
             throw new common_1.NotFoundException(`Turno con id ${turnoId} no encontrado.`);
         }
         const transacciones = await this.prisma.transaccion.findMany({
-            where: {
-                turnoId,
-                ...(metodoPago ? { metodoPago } : {}),
-            },
+            where: { turnoId, ...(metodoPago ? { metodoPago } : {}) },
             orderBy: { fecha: 'desc' },
-            select: {
-                id: true,
-                total: true,
-                metodoPago: true,
-                fecha: true,
-            },
+            select: { id: true, total: true, metodoPago: true, fecha: true },
         });
         const totales = await this.calcularTotalesPorTurno(turnoId);
         return {
@@ -76,10 +93,7 @@ let TurnosService = class TurnosService {
         const ahora = new Date();
         const turnoCerrado = await this.prisma.turno.update({
             where: { id: turnoId },
-            data: {
-                estado: 'CERRADO',
-                fechaFin: ahora,
-            },
+            data: { estado: 'CERRADO', fechaFin: ahora },
         });
         const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
         return {

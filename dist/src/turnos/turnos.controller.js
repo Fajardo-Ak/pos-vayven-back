@@ -25,6 +25,9 @@ let TurnosController = class TurnosController {
     async obtenerTurnoActivo(req) {
         return this.turnosService.obtenerTurnoActivo(req.user.id);
     }
+    async obtenerResumenDashboard(req) {
+        return this.turnosService.obtenerResumenDashboard(req.user.id);
+    }
     async obtenerHistorial(turnoId, filtros) {
         return this.turnosService.obtenerHistorialPorTurno(turnoId, filtros.metodoPago);
     }
@@ -41,6 +44,14 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], TurnosController.prototype, "obtenerTurnoActivo", null);
+__decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
+    (0, common_1.Get)('dashboard-resumen'),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], TurnosController.prototype, "obtenerResumenDashboard", null);
 __decorate([
     (0, common_1.Get)(':id/transacciones'),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),

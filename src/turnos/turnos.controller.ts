@@ -16,25 +16,16 @@ import {
   HistorialTurnoResponse,
   CierreTurnoResponse,
   TurnoActivoResponse,
+  ResumenDashboardResponse,
 } from './turnos.service';
 import { FiltrarTransaccionesDto } from './dto/filtrar-transacciones.dto';
 
-/**
- * Controlador para operaciones de consulta y cierre de turnos.
- * Ruta base: /turnos
- */
 @Controller('turnos')
 export class TurnosController {
   constructor(private readonly turnosService: TurnosService) {}
-
   /**
    * GET /turnos/activo
-   * Devuelve el turno con estado ABIERTO del operador autenticado.
-   * El frontend lo llama al montar la vista para obtener el turnoId
-   * sin depender de localStorage ni de un flujo de inicio explicito.
-   *
-   * Requiere que el JWT guard este activo y que req.user.sub contenga
-   * el operadorId. Ajusta req.user.<campo> segun tu implementacion de JWT.
+   * Turno ABIERTO del operador autenticado.
    */
   @UseGuards(AuthGuard('jwt'))
   @Get('activo')
@@ -45,8 +36,20 @@ export class TurnosController {
   }
 
   /**
+   * GET /turnos/dashboard-resumen
+   * Total recaudado real del turno activo y ultimas 5 transacciones.
+   * Usado exclusivamente por el panel de dashboard del operador.
+   */
+  @UseGuards(AuthGuard('jwt'))
+  @Get('dashboard-resumen')
+  async obtenerResumenDashboard(
+    @Request() req: { user: { id: number; numeroOperador: string } },
+  ): Promise<ResumenDashboardResponse> {
+    return this.turnosService.obtenerResumenDashboard(req.user.id);
+  }
+
+  /**
    * GET /turnos/:id/transacciones?metodoPago=EFECTIVO|TARJETA
-   * Devuelve las transacciones del turno con totales calculados.
    */
   @Get(':id/transacciones')
   async obtenerHistorial(
@@ -61,7 +64,6 @@ export class TurnosController {
 
   /**
    * PATCH /turnos/:id/cerrar
-   * Cierra el turno activo. Devuelve 409 si ya estaba cerrado.
    */
   @Patch(':id/cerrar')
   @HttpCode(HttpStatus.OK)

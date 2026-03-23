@@ -39,6 +39,19 @@ export interface TurnoActivoResponse {
   fechaInicio: Date;
 }
 
+export interface EntradaActividadReciente {
+  id: number;
+  total: number;
+  metodoPago: string;
+  fecha: Date;
+}
+
+export interface ResumenDashboardResponse {
+  turnoId: number;
+  totalRecaudado: number;
+  actividadReciente: EntradaActividadReciente[];
+}
+
 // ---------------------------------------------------------------------------
 // Tipo auxiliar para el resultado de groupBy de Prisma.
 // _sum puede llegar como undefined cuando el grupo no tiene filas.
@@ -59,17 +72,10 @@ export class TurnosService {
 
   /**
    * Busca el turno con estado ABIERTO mas reciente del operador indicado.
-   * Se usa al montar la vista de historial cuando aun no hay flujo de
-   * inicio de turno explicito en el frontend.
-   * @param operadorId  ID del operador autenticado.
-   * @returns Datos basicos del turno activo.
    */
   async obtenerTurnoActivo(operadorId: number): Promise<TurnoActivoResponse> {
     const turno = await this.prisma.turno.findFirst({
-      where: {
-        operadorId,
-        estado: 'ABIERTO',
-      },
+      where: { operadorId, estado: 'ABIERTO' },
       orderBy: { fechaInicio: 'desc' },
     });
 
@@ -87,10 +93,55 @@ export class TurnosService {
   }
 
   /**
+   * Devuelve el total recaudado real del turno activo y las ultimas 5
+   * transacciones para el panel de dashboard.
+   * El total se calcula sumando las transacciones COMPLETADAS del turno,
+   * garantizando que refleje el estado real sin depender del campo
+   * totalRecaudado que puede estar desactualizado.
+   * @param operadorId  ID del operador autenticado extraido del JWT.
+   */
+  async obtenerResumenDashboard(
+    operadorId: number,
+  ): Promise<ResumenDashboardResponse> {
+    const turno = await this.prisma.turno.findFirst({
+      where: { operadorId, estado: 'ABIERTO' },
+      orderBy: { fechaInicio: 'desc' },
+    });
+
+    if (!turno) {
+      // Si no hay turno activo devolvemos ceros en lugar de lanzar error,
+      // para que el dashboard muestre el estado vacio sin romper la UI.
+      return { turnoId: 0, totalRecaudado: 0, actividadReciente: [] };
+    }
+
+    // Calcular total real sumando transacciones completadas del turno
+    const agregado = await this.prisma.transaccion.aggregate({
+      where: { turnoId: turno.id, estado: 'COMPLETADA' },
+      _sum: { total: true },
+    });
+
+    const totalRecaudado = Number(agregado._sum.total ?? 0);
+
+    // Ultimas 5 transacciones del turno para actividad reciente
+    const transacciones = await this.prisma.transaccion.findMany({
+      where: { turnoId: turno.id },
+      orderBy: { fecha: 'desc' },
+      take: 5,
+      select: { id: true, total: true, metodoPago: true, fecha: true },
+    });
+
+    return {
+      turnoId: turno.id,
+      totalRecaudado,
+      actividadReciente: transacciones.map((tx) => ({
+        ...tx,
+        total: Number(tx.total),
+      })),
+    };
+  }
+
+  /**
    * Obtiene el historial de transacciones de un turno con totales calculados.
-   * @param turnoId  ID entero del turno a consultar.
-   * @param metodoPago  Filtro opcional: 'EFECTIVO' | 'TARJETA'.
-   * @returns Resumen del turno con sus transacciones y subtotales por metodo.
    */
   async obtenerHistorialPorTurno(
     turnoId: number,
@@ -105,17 +156,9 @@ export class TurnosService {
     }
 
     const transacciones = await this.prisma.transaccion.findMany({
-      where: {
-        turnoId,
-        ...(metodoPago ? { metodoPago } : {}),
-      },
+      where: { turnoId, ...(metodoPago ? { metodoPago } : {}) },
       orderBy: { fecha: 'desc' },
-      select: {
-        id: true,
-        total: true,
-        metodoPago: true,
-        fecha: true,
-      },
+      select: { id: true, total: true, metodoPago: true, fecha: true },
     });
 
     const totales = await this.calcularTotalesPorTurno(turnoId);
@@ -130,9 +173,6 @@ export class TurnosService {
 
   /**
    * Cierra un turno activo registrando estado CERRADO y fecha de fin.
-   * Lanza ConflictException si el turno ya esta cerrado.
-   * @param turnoId  ID entero del turno a cerrar.
-   * @returns Confirmacion del cierre con fechaFin y total acumulado.
    */
   async cerrarTurno(turnoId: number): Promise<CierreTurnoResponse> {
     const turno = await this.prisma.turno.findUnique({
@@ -153,10 +193,7 @@ export class TurnosService {
 
     const turnoCerrado = await this.prisma.turno.update({
       where: { id: turnoId },
-      data: {
-        estado: 'CERRADO',
-        fechaFin: ahora,
-      },
+      data: { estado: 'CERRADO', fechaFin: ahora },
     });
 
     const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
