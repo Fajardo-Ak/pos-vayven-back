@@ -17,6 +17,7 @@ const common_1 = require("@nestjs/common");
 const passport_1 = require("@nestjs/passport");
 const turnos_service_1 = require("./turnos.service");
 const filtrar_transacciones_dto_1 = require("./dto/filtrar-transacciones.dto");
+const filtrar_transacciones_paginadas_dto_1 = require("./dto/filtrar-transacciones-paginadas.dto");
 let TurnosController = class TurnosController {
     turnosService;
     constructor(turnosService) {
@@ -27,6 +28,9 @@ let TurnosController = class TurnosController {
     }
     async obtenerResumenDashboard(req) {
         return this.turnosService.obtenerResumenDashboard(req.user.id);
+    }
+    async obtenerHistorialPaginado(req, filtros) {
+        return this.turnosService.obtenerHistorialPaginado(req.user.id, filtros);
     }
     async obtenerHistorial(turnoId, filtros) {
         return this.turnosService.obtenerHistorialPorTurno(turnoId, filtros.metodoPago);
@@ -52,6 +56,15 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", Promise)
 ], TurnosController.prototype, "obtenerResumenDashboard", null);
+__decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
+    (0, common_1.Get)('historial-paginado'),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Query)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, filtrar_transacciones_paginadas_dto_1.FiltrarTransaccionesPaginadasDto]),
+    __metadata("design:returntype", Promise)
+], TurnosController.prototype, "obtenerHistorialPaginado", null);
 __decorate([
     (0, common_1.Get)(':id/transacciones'),
     __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),

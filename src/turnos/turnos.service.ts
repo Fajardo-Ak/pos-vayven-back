@@ -5,9 +5,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetodoPago } from './dto/filtrar-transacciones.dto';
+import {
+  FiltrarTransaccionesPaginadasDto,
+  EstadoTransaccion,
+} from './dto/filtrar-transacciones-paginadas.dto';
 
 // ---------------------------------------------------------------------------
-// Tipos de retorno
+// Tipos de retorno existentes
 // ---------------------------------------------------------------------------
 
 export interface TransaccionResumen {
@@ -53,8 +57,41 @@ export interface ResumenDashboardResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Tipo auxiliar para el resultado de groupBy de Prisma.
-// _sum puede llegar como undefined cuando el grupo no tiene filas.
+// Tipos nuevos para historial expandido ATY
+// ---------------------------------------------------------------------------
+
+/** Estructura esperada del campo JSONB detalle en la tabla transacciones. */
+interface DetalleTransaccion {
+  identificador?: string;
+  tipo?: string;
+}
+
+/** Fila del historial expandido con las 4 columnas que pide la ATY. */
+export interface FilaHistorialATY {
+  id: number;
+  folio: string;
+  fechaHora: Date;
+  tipoOperacion: string;
+  numeroTarjeta: string;
+  total: number;
+  metodoPago: string;
+  estado: string;
+}
+
+/** Respuesta paginada del historial expandido. */
+export interface HistorialPaginadoResponse {
+  registros: FilaHistorialATY[];
+  totalRegistros: number;
+  totalMonto: number;
+  totalEfectivo: number;
+  totalTarjeta: number;
+  pagina: number;
+  totalPaginas: number;
+  registrosPorPagina: number;
+}
+
+// ---------------------------------------------------------------------------
+// Tipo auxiliar groupBy
 // ---------------------------------------------------------------------------
 
 type GrupoAgregado = {
@@ -70,9 +107,10 @@ type GrupoAgregado = {
 export class TurnosService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /**
-   * Busca el turno con estado ABIERTO mas reciente del operador indicado.
-   */
+  // -------------------------------------------------------------------------
+  // Metodos existentes
+  // -------------------------------------------------------------------------
+
   async obtenerTurnoActivo(operadorId: number): Promise<TurnoActivoResponse> {
     const turno = await this.prisma.turno.findFirst({
       where: { operadorId, estado: 'ABIERTO' },
@@ -92,14 +130,6 @@ export class TurnosService {
     };
   }
 
-  /**
-   * Devuelve el total recaudado real del turno activo y las ultimas 5
-   * transacciones para el panel de dashboard.
-   * El total se calcula sumando las transacciones COMPLETADAS del turno,
-   * garantizando que refleje el estado real sin depender del campo
-   * totalRecaudado que puede estar desactualizado.
-   * @param operadorId  ID del operador autenticado extraido del JWT.
-   */
   async obtenerResumenDashboard(
     operadorId: number,
   ): Promise<ResumenDashboardResponse> {
@@ -109,20 +139,14 @@ export class TurnosService {
     });
 
     if (!turno) {
-      // Si no hay turno activo devolvemos ceros en lugar de lanzar error,
-      // para que el dashboard muestre el estado vacio sin romper la UI.
       return { turnoId: 0, totalRecaudado: 0, actividadReciente: [] };
     }
 
-    // Calcular total real sumando transacciones completadas del turno
     const agregado = await this.prisma.transaccion.aggregate({
       where: { turnoId: turno.id, estado: 'COMPLETADA' },
       _sum: { total: true },
     });
 
-    const totalRecaudado = Number(agregado._sum.total ?? 0);
-
-    // Ultimas 5 transacciones del turno para actividad reciente
     const transacciones = await this.prisma.transaccion.findMany({
       where: { turnoId: turno.id },
       orderBy: { fecha: 'desc' },
@@ -132,7 +156,7 @@ export class TurnosService {
 
     return {
       turnoId: turno.id,
-      totalRecaudado,
+      totalRecaudado: Number(agregado._sum.total ?? 0),
       actividadReciente: transacciones.map((tx) => ({
         ...tx,
         total: Number(tx.total),
@@ -140,9 +164,6 @@ export class TurnosService {
     };
   }
 
-  /**
-   * Obtiene el historial de transacciones de un turno con totales calculados.
-   */
   async obtenerHistorialPorTurno(
     turnoId: number,
     metodoPago?: MetodoPago,
@@ -171,9 +192,6 @@ export class TurnosService {
     };
   }
 
-  /**
-   * Cierra un turno activo registrando estado CERRADO y fecha de fin.
-   */
   async cerrarTurno(turnoId: number): Promise<CierreTurnoResponse> {
     const turno = await this.prisma.turno.findUnique({
       where: { id: turnoId },
@@ -206,9 +224,144 @@ export class TurnosService {
     };
   }
 
-  // ---------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
+  // Metodo nuevo: historial expandido con paginacion y filtros ATY
+  // -------------------------------------------------------------------------
+
+  /**
+   * Devuelve el historial de transacciones del operador con paginacion,
+   * filtros por rango de fechas, folio, y estado. Incluye las 4 columnas
+   * requeridas por la ATY: fecha/hora, tipo operacion, folio, numero tarjeta.
+   *
+   * NOTA sobre el campo detalle: se asume estructura
+   * { identificador: string, tipo: "tarjeta"|"telefono" }.
+   * Si la estructura es diferente, ajustar el cast DetalleTransaccion.
+   *
+   * @param operadorId  ID del operador autenticado.
+   * @param filtros     Parametros de paginacion y filtrado.
+   */
+  async obtenerHistorialPaginado(
+    operadorId: number,
+    filtros: FiltrarTransaccionesPaginadasDto,
+  ): Promise<HistorialPaginadoResponse> {
+    const pagina = filtros.pagina ?? 1;
+    const registrosPorPagina = filtros.registrosPorPagina ?? 10;
+
+    const where: Record<string, unknown> = {
+      turno: { operadorId },
+    };
+
+    const filtrFecha: Record<string, Date> = {};
+
+    // Lógica para forzar "lo recaudado en el día" si no hay filtros explícitos
+    if (filtros.fechaInicio || filtros.fechaFin) {
+      if (filtros.fechaInicio) {
+        filtrFecha.gte = new Date(filtros.fechaInicio);
+      }
+      if (filtros.fechaFin) {
+        const fin = new Date(filtros.fechaFin);
+        fin.setHours(23, 59, 59, 999);
+        filtrFecha.lte = fin;
+      }
+    } else {
+      const hoyInicio = new Date();
+      hoyInicio.setHours(0, 0, 0, 0);
+      const hoyFin = new Date();
+      hoyFin.setHours(23, 59, 59, 999);
+
+      filtrFecha.gte = hoyInicio;
+      filtrFecha.lte = hoyFin;
+    }
+    where.fecha = filtrFecha;
+
+    if (filtros.folio) {
+      const idParsed = parseInt(filtros.folio, 10);
+      if (!isNaN(idParsed)) {
+        where.id = idParsed;
+      }
+    }
+
+    if (filtros.estado && filtros.estado !== EstadoTransaccion.TODOS) {
+      where.estado = filtros.estado;
+    }
+
+    // Usamos groupBy en lugar de aggregate para desglosar por metodo de pago
+    const [transacciones, totalRegistros, agregadosPorMetodo] =
+      await this.prisma.$transaction([
+        this.prisma.transaccion.findMany({
+          where,
+          orderBy: { fecha: 'desc' },
+          skip: (pagina - 1) * registrosPorPagina,
+          take: registrosPorPagina,
+          select: {
+            id: true,
+            total: true,
+            metodoPago: true,
+            estado: true,
+            fecha: true,
+            detalle: true,
+          },
+        }),
+        this.prisma.transaccion.count({ where }),
+        this.prisma.transaccion.groupBy({
+          by: ['metodoPago'],
+          where,
+          _sum: { total: true },
+          orderBy: { metodoPago: 'asc' },
+        }),
+      ]);
+
+    const registros = transacciones.map((tx) => this.mapearFilaATY(tx));
+
+    const grupos = agregadosPorMetodo as GrupoAgregado[];
+    // extraerSuma ya existe en tus helpers privados del service
+    const totalEfectivo = this.extraerSuma(grupos, MetodoPago.EFECTIVO);
+    const totalTarjeta = this.extraerSuma(grupos, MetodoPago.TARJETA);
+
+    return {
+      registros,
+      totalRegistros,
+      totalMonto: totalEfectivo + totalTarjeta,
+      totalEfectivo,
+      totalTarjeta,
+      pagina,
+      registrosPorPagina,
+      totalPaginas: Math.ceil(totalRegistros / registrosPorPagina),
+    };
+  }
+
+  // -------------------------------------------------------------------------
   // Helpers privados
-  // ---------------------------------------------------------------------------
+  // -------------------------------------------------------------------------
+
+  /**
+   * Mapea una fila de Prisma al formato ATY de 4 columnas.
+   * Extrae el numero de tarjeta del campo JSONB detalle.
+   */
+  private mapearFilaATY(transaccion: {
+    id: number;
+    total: number;
+    metodoPago: string;
+    estado: string;
+    fecha: Date;
+    detalle: unknown;
+  }): FilaHistorialATY {
+    const detalle = (transaccion.detalle as DetalleTransaccion) ?? {};
+    const identificador = detalle.identificador ?? 'N/D';
+    const tipoDetalle = detalle.tipo ?? 'tarjeta';
+
+    return {
+      id: transaccion.id,
+      folio: transaccion.id.toString().padStart(6, '0'),
+      fechaHora: transaccion.fecha,
+      tipoOperacion:
+        tipoDetalle === 'telefono' ? 'Recarga Telefono' : 'Recarga Tarjeta',
+      numeroTarjeta: identificador,
+      total: Number(transaccion.total),
+      metodoPago: transaccion.metodoPago,
+      estado: transaccion.estado,
+    };
+  }
 
   private async calcularTotalesPorTurno(turnoId: number): Promise<{
     totalEfectivo: number;

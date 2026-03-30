@@ -17,16 +17,16 @@ import {
   CierreTurnoResponse,
   TurnoActivoResponse,
   ResumenDashboardResponse,
+  HistorialPaginadoResponse,
 } from './turnos.service';
 import { FiltrarTransaccionesDto } from './dto/filtrar-transacciones.dto';
+import { FiltrarTransaccionesPaginadasDto } from './dto/filtrar-transacciones-paginadas.dto';
 
 @Controller('turnos')
 export class TurnosController {
   constructor(private readonly turnosService: TurnosService) {}
-  /**
-   * GET /turnos/activo
-   * Turno ABIERTO del operador autenticado.
-   */
+
+  /** GET /turnos/activo — turno ABIERTO del operador autenticado. */
   @UseGuards(AuthGuard('jwt'))
   @Get('activo')
   async obtenerTurnoActivo(
@@ -35,11 +35,7 @@ export class TurnosController {
     return this.turnosService.obtenerTurnoActivo(req.user.id);
   }
 
-  /**
-   * GET /turnos/dashboard-resumen
-   * Total recaudado real del turno activo y ultimas 5 transacciones.
-   * Usado exclusivamente por el panel de dashboard del operador.
-   */
+  /** GET /turnos/dashboard-resumen — KPI y actividad reciente del dashboard. */
   @UseGuards(AuthGuard('jwt'))
   @Get('dashboard-resumen')
   async obtenerResumenDashboard(
@@ -49,8 +45,20 @@ export class TurnosController {
   }
 
   /**
-   * GET /turnos/:id/transacciones?metodoPago=EFECTIVO|TARJETA
+   * GET /turnos/historial-paginado
+   * Historial expandido con paginacion y filtros ATY.
+   * Requiere JWT: filtra automaticamente por el operador autenticado.
    */
+  @UseGuards(AuthGuard('jwt'))
+  @Get('historial-paginado')
+  async obtenerHistorialPaginado(
+    @Request() req: { user: { id: number; numeroOperador: string } },
+    @Query() filtros: FiltrarTransaccionesPaginadasDto,
+  ): Promise<HistorialPaginadoResponse> {
+    return this.turnosService.obtenerHistorialPaginado(req.user.id, filtros);
+  }
+
+  /** GET /turnos/:id/transacciones — historial simple del turno (version original). */
   @Get(':id/transacciones')
   async obtenerHistorial(
     @Param('id', ParseIntPipe) turnoId: number,
@@ -62,9 +70,7 @@ export class TurnosController {
     );
   }
 
-  /**
-   * PATCH /turnos/:id/cerrar
-   */
+  /** PATCH /turnos/:id/cerrar — cierra el turno activo. */
   @Patch(':id/cerrar')
   @HttpCode(HttpStatus.OK)
   async cerrarTurno(

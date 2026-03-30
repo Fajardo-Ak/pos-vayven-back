@@ -13,6 +13,7 @@ exports.TurnosService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const filtrar_transacciones_dto_1 = require("./dto/filtrar-transacciones.dto");
+const filtrar_transacciones_paginadas_dto_1 = require("./dto/filtrar-transacciones-paginadas.dto");
 let TurnosService = class TurnosService {
     prisma;
     constructor(prisma) {
@@ -44,7 +45,6 @@ let TurnosService = class TurnosService {
             where: { turnoId: turno.id, estado: 'COMPLETADA' },
             _sum: { total: true },
         });
-        const totalRecaudado = Number(agregado._sum.total ?? 0);
         const transacciones = await this.prisma.transaccion.findMany({
             where: { turnoId: turno.id },
             orderBy: { fecha: 'desc' },
@@ -53,7 +53,7 @@ let TurnosService = class TurnosService {
         });
         return {
             turnoId: turno.id,
-            totalRecaudado,
+            totalRecaudado: Number(agregado._sum.total ?? 0),
             actividadReciente: transacciones.map((tx) => ({
                 ...tx,
                 total: Number(tx.total),
@@ -101,6 +101,94 @@ let TurnosService = class TurnosService {
             estado: 'CERRADO',
             fechaFin: turnoCerrado.fechaFin ?? ahora,
             totalGeneral,
+        };
+    }
+    async obtenerHistorialPaginado(operadorId, filtros) {
+        const pagina = filtros.pagina ?? 1;
+        const registrosPorPagina = filtros.registrosPorPagina ?? 10;
+        const where = {
+            turno: { operadorId },
+        };
+        const filtrFecha = {};
+        if (filtros.fechaInicio || filtros.fechaFin) {
+            if (filtros.fechaInicio) {
+                filtrFecha.gte = new Date(filtros.fechaInicio);
+            }
+            if (filtros.fechaFin) {
+                const fin = new Date(filtros.fechaFin);
+                fin.setHours(23, 59, 59, 999);
+                filtrFecha.lte = fin;
+            }
+        }
+        else {
+            const hoyInicio = new Date();
+            hoyInicio.setHours(0, 0, 0, 0);
+            const hoyFin = new Date();
+            hoyFin.setHours(23, 59, 59, 999);
+            filtrFecha.gte = hoyInicio;
+            filtrFecha.lte = hoyFin;
+        }
+        where.fecha = filtrFecha;
+        if (filtros.folio) {
+            const idParsed = parseInt(filtros.folio, 10);
+            if (!isNaN(idParsed)) {
+                where.id = idParsed;
+            }
+        }
+        if (filtros.estado && filtros.estado !== filtrar_transacciones_paginadas_dto_1.EstadoTransaccion.TODOS) {
+            where.estado = filtros.estado;
+        }
+        const [transacciones, totalRegistros, agregadosPorMetodo] = await this.prisma.$transaction([
+            this.prisma.transaccion.findMany({
+                where,
+                orderBy: { fecha: 'desc' },
+                skip: (pagina - 1) * registrosPorPagina,
+                take: registrosPorPagina,
+                select: {
+                    id: true,
+                    total: true,
+                    metodoPago: true,
+                    estado: true,
+                    fecha: true,
+                    detalle: true,
+                },
+            }),
+            this.prisma.transaccion.count({ where }),
+            this.prisma.transaccion.groupBy({
+                by: ['metodoPago'],
+                where,
+                _sum: { total: true },
+                orderBy: { metodoPago: 'asc' },
+            }),
+        ]);
+        const registros = transacciones.map((tx) => this.mapearFilaATY(tx));
+        const grupos = agregadosPorMetodo;
+        const totalEfectivo = this.extraerSuma(grupos, filtrar_transacciones_dto_1.MetodoPago.EFECTIVO);
+        const totalTarjeta = this.extraerSuma(grupos, filtrar_transacciones_dto_1.MetodoPago.TARJETA);
+        return {
+            registros,
+            totalRegistros,
+            totalMonto: totalEfectivo + totalTarjeta,
+            totalEfectivo,
+            totalTarjeta,
+            pagina,
+            registrosPorPagina,
+            totalPaginas: Math.ceil(totalRegistros / registrosPorPagina),
+        };
+    }
+    mapearFilaATY(transaccion) {
+        const detalle = transaccion.detalle ?? {};
+        const identificador = detalle.identificador ?? 'N/D';
+        const tipoDetalle = detalle.tipo ?? 'tarjeta';
+        return {
+            id: transaccion.id,
+            folio: transaccion.id.toString().padStart(6, '0'),
+            fechaHora: transaccion.fecha,
+            tipoOperacion: tipoDetalle === 'telefono' ? 'Recarga Telefono' : 'Recarga Tarjeta',
+            numeroTarjeta: identificador,
+            total: Number(transaccion.total),
+            metodoPago: transaccion.metodoPago,
+            estado: transaccion.estado,
         };
     }
     async calcularTotalesPorTurno(turnoId) {

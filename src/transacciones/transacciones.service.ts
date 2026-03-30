@@ -57,7 +57,13 @@ export class TransaccionesService {
             turnoId: turno.id,
             total: monto,
             metodoPago: metodoPago,
-            detalle: [{ producto: 'Recarga de Saldo', monto: monto }],
+            // Cambiamos el arreglo por un objeto que incluye identificador y tipo
+            detalle: {
+              identificador: identificador,
+              tipo: tipo,
+              producto: 'Recarga de Saldo',
+              monto: monto,
+            },
             estado: 'COMPLETADA',
           },
         }),

@@ -49,7 +49,12 @@ let TransaccionesService = class TransaccionesService {
                         turnoId: turno.id,
                         total: monto,
                         metodoPago: metodoPago,
-                        detalle: [{ producto: 'Recarga de Saldo', monto: monto }],
+                        detalle: {
+                            identificador: identificador,
+                            tipo: tipo,
+                            producto: 'Recarga de Saldo',
+                            monto: monto,
+                        },
                         estado: 'COMPLETADA',
                     },
                 }),
