@@ -19,13 +19,11 @@ let TransaccionesService = class TransaccionesService {
     }
     async procesarRecarga(datos, operadorId) {
         const { identificador, tipo, monto, metodoPago } = datos;
-        let turno = await this.prisma.turno.findFirst({
+        const turno = await this.prisma.turno.findFirst({
             where: { operadorId, estado: 'ABIERTO' },
         });
         if (!turno) {
-            turno = await this.prisma.turno.create({
-                data: { operadorId, estado: 'ABIERTO' },
-            });
+            throw new common_1.BadRequestException('No se puede procesar la recarga. No hay un turno abierto para este operador.');
         }
         const tarjeta = await this.prisma.tarjetaVaYVen.findUnique({
             where: tipo === 'tarjeta'
@@ -72,8 +70,8 @@ let TransaccionesService = class TransaccionesService {
     async crearTarjetaPrueba() {
         const nuevaTarjeta = await this.prisma.tarjetaVaYVen.create({
             data: {
-                numeroSerie: '5000000000111111',
-                telefono: '9999999999',
+                numeroSerie: '5000000000793555',
+                telefono: '9999999988',
                 saldo: 0,
                 activa: true,
             },

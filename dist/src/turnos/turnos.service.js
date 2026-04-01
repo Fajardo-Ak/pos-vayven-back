@@ -33,6 +33,34 @@ let TurnosService = class TurnosService {
             fechaInicio: turno.fechaInicio,
         };
     }
+    async iniciarTurno(operadorId) {
+        let turno = await this.prisma.turno.findFirst({
+            where: { operadorId, estado: 'ABIERTO' },
+        });
+        if (!turno) {
+            turno = await this.prisma.turno.create({
+                data: { operadorId, estado: 'ABIERTO' },
+            });
+        }
+        return {
+            turnoId: turno.id,
+            estado: turno.estado,
+            fechaInicio: turno.fechaInicio,
+        };
+    }
+    async obtenerHistorialCortes(operadorId) {
+        return this.prisma.turno.findMany({
+            where: { operadorId, estado: 'CERRADO' },
+            orderBy: { fechaFin: 'desc' },
+            select: {
+                id: true,
+                fechaInicio: true,
+                fechaFin: true,
+                totalRecaudado: true,
+            },
+            take: 10,
+        });
+    }
     async obtenerResumenDashboard(operadorId) {
         const turno = await this.prisma.turno.findFirst({
             where: { operadorId, estado: 'ABIERTO' },
@@ -60,12 +88,15 @@ let TurnosService = class TurnosService {
             })),
         };
     }
-    async obtenerHistorialPorTurno(turnoId, metodoPago) {
+    async obtenerHistorialPorTurno(turnoId, operadorId, metodoPago) {
         const turno = await this.prisma.turno.findUnique({
             where: { id: turnoId },
         });
         if (!turno) {
             throw new common_1.NotFoundException(`Turno con id ${turnoId} no encontrado.`);
+        }
+        if (turno.operadorId !== operadorId) {
+            throw new common_1.ForbiddenException('No tienes permiso para ver este turno.');
         }
         const transacciones = await this.prisma.transaccion.findMany({
             where: { turnoId, ...(metodoPago ? { metodoPago } : {}) },
@@ -80,22 +111,29 @@ let TurnosService = class TurnosService {
             ...totales,
         };
     }
-    async cerrarTurno(turnoId) {
+    async cerrarTurno(turnoId, operadorId) {
         const turno = await this.prisma.turno.findUnique({
-            where: { id: turnoId },
+            where: { id: turnoId, operadorId },
         });
         if (!turno) {
             throw new common_1.NotFoundException(`Turno con id ${turnoId} no encontrado.`);
+        }
+        if (turno.operadorId !== operadorId) {
+            throw new common_1.ForbiddenException('No puedes cerrar un turno que no te pertenece.');
         }
         if (turno.estado === 'CERRADO') {
             throw new common_1.ConflictException(`El turno ${turnoId} ya se encuentra cerrado.`);
         }
         const ahora = new Date();
+        const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
         const turnoCerrado = await this.prisma.turno.update({
             where: { id: turnoId },
-            data: { estado: 'CERRADO', fechaFin: ahora },
+            data: {
+                estado: 'CERRADO',
+                fechaFin: ahora,
+                totalRecaudado: totalGeneral,
+            },
         });
-        const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
         return {
             turnoId: turnoCerrado.id,
             estado: 'CERRADO',

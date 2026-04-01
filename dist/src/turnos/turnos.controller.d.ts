@@ -4,6 +4,21 @@ import { FiltrarTransaccionesPaginadasDto } from './dto/filtrar-transacciones-pa
 export declare class TurnosController {
     private readonly turnosService;
     constructor(turnosService: TurnosService);
+    iniciarTurno(req: {
+        user: {
+            id: number;
+        };
+    }): Promise<TurnoActivoResponse>;
+    obtenerHistorialCortes(req: {
+        user: {
+            id: number;
+        };
+    }): Promise<{
+        id: number;
+        fechaInicio: Date;
+        fechaFin: Date | null;
+        totalRecaudado: number;
+    }[]>;
     obtenerTurnoActivo(req: {
         user: {
             id: number;
@@ -22,6 +37,14 @@ export declare class TurnosController {
             numeroOperador: string;
         };
     }, filtros: FiltrarTransaccionesPaginadasDto): Promise<HistorialPaginadoResponse>;
-    obtenerHistorial(turnoId: number, filtros: FiltrarTransaccionesDto): Promise<HistorialTurnoResponse>;
-    cerrarTurno(turnoId: number): Promise<CierreTurnoResponse>;
+    obtenerHistorial(req: {
+        user: {
+            id: number;
+        };
+    }, turnoId: number, filtros: FiltrarTransaccionesDto): Promise<HistorialTurnoResponse>;
+    cerrarTurno(req: {
+        user: {
+            id: number;
+        };
+    }, turnoId: number): Promise<CierreTurnoResponse>;
 }

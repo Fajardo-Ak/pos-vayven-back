@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MetodoPago } from './dto/filtrar-transacciones.dto';
@@ -55,10 +56,6 @@ export interface ResumenDashboardResponse {
   totalRecaudado: number;
   actividadReciente: EntradaActividadReciente[];
 }
-
-// ---------------------------------------------------------------------------
-// Tipos nuevos para historial expandido ATY
-// ---------------------------------------------------------------------------
 
 /** Estructura esperada del campo JSONB detalle en la tabla transacciones. */
 interface DetalleTransaccion {
@@ -130,6 +127,44 @@ export class TurnosService {
     };
   }
 
+  /*----------------------------------------------------------------------------------*/
+  /**
+   * Verifica si el operador tiene un turno abierto.
+   * Si no lo tiene, crea uno nuevo automáticamente.
+   */
+  async iniciarTurno(operadorId: number): Promise<TurnoActivoResponse> {
+    let turno = await this.prisma.turno.findFirst({
+      where: { operadorId, estado: 'ABIERTO' },
+    });
+
+    if (!turno) {
+      turno = await this.prisma.turno.create({
+        data: { operadorId, estado: 'ABIERTO' },
+      });
+    }
+
+    return {
+      turnoId: turno.id,
+      estado: turno.estado,
+      fechaInicio: turno.fechaInicio,
+    };
+  }
+
+  async obtenerHistorialCortes(operadorId: number) {
+    return this.prisma.turno.findMany({
+      where: { operadorId, estado: 'CERRADO' },
+      orderBy: { fechaFin: 'desc' },
+      select: {
+        id: true,
+        fechaInicio: true,
+        fechaFin: true,
+        totalRecaudado: true,
+      },
+      take: 10, // Limitamos a los ultimos 10 para la vista rapida
+    });
+  }
+  /*----------------------------------------------------------------------------------*/
+
   async obtenerResumenDashboard(
     operadorId: number,
   ): Promise<ResumenDashboardResponse> {
@@ -166,6 +201,7 @@ export class TurnosService {
 
   async obtenerHistorialPorTurno(
     turnoId: number,
+    operadorId: number,
     metodoPago?: MetodoPago,
   ): Promise<HistorialTurnoResponse> {
     const turno = await this.prisma.turno.findUnique({
@@ -174,6 +210,10 @@ export class TurnosService {
 
     if (!turno) {
       throw new NotFoundException(`Turno con id ${turnoId} no encontrado.`);
+    }
+
+    if (turno.operadorId !== operadorId) {
+      throw new ForbiddenException('No tienes permiso para ver este turno.');
     }
 
     const transacciones = await this.prisma.transaccion.findMany({
@@ -192,13 +232,22 @@ export class TurnosService {
     };
   }
 
-  async cerrarTurno(turnoId: number): Promise<CierreTurnoResponse> {
+  async cerrarTurno(
+    turnoId: number,
+    operadorId: number,
+  ): Promise<CierreTurnoResponse> {
     const turno = await this.prisma.turno.findUnique({
-      where: { id: turnoId },
+      where: { id: turnoId, operadorId },
     });
 
     if (!turno) {
       throw new NotFoundException(`Turno con id ${turnoId} no encontrado.`);
+    }
+
+    if (turno.operadorId !== operadorId) {
+      throw new ForbiddenException(
+        'No puedes cerrar un turno que no te pertenece.',
+      );
     }
 
     if (turno.estado === 'CERRADO') {
@@ -208,13 +257,16 @@ export class TurnosService {
     }
 
     const ahora = new Date();
+    const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
 
     const turnoCerrado = await this.prisma.turno.update({
       where: { id: turnoId },
-      data: { estado: 'CERRADO', fechaFin: ahora },
+      data: {
+        estado: 'CERRADO',
+        fechaFin: ahora,
+        totalRecaudado: totalGeneral,
+      },
     });
-
-    const { totalGeneral } = await this.calcularTotalesPorTurno(turnoId);
 
     return {
       turnoId: turnoCerrado.id,
@@ -229,10 +281,6 @@ export class TurnosService {
   // -------------------------------------------------------------------------
 
   /**
-   * Devuelve el historial de transacciones del operador con paginacion,
-   * filtros por rango de fechas, folio, y estado. Incluye las 4 columnas
-   * requeridas por la ATY: fecha/hora, tipo operacion, folio, numero tarjeta.
-   *
    * NOTA sobre el campo detalle: se asume estructura
    * { identificador: string, tipo: "tarjeta"|"telefono" }.
    * Si la estructura es diferente, ajustar el cast DetalleTransaccion.

@@ -23,6 +23,12 @@ let TurnosController = class TurnosController {
     constructor(turnosService) {
         this.turnosService = turnosService;
     }
+    async iniciarTurno(req) {
+        return this.turnosService.iniciarTurno(req.user.id);
+    }
+    async obtenerHistorialCortes(req) {
+        return this.turnosService.obtenerHistorialCortes(req.user.id);
+    }
     async obtenerTurnoActivo(req) {
         return this.turnosService.obtenerTurnoActivo(req.user.id);
     }
@@ -32,14 +38,31 @@ let TurnosController = class TurnosController {
     async obtenerHistorialPaginado(req, filtros) {
         return this.turnosService.obtenerHistorialPaginado(req.user.id, filtros);
     }
-    async obtenerHistorial(turnoId, filtros) {
-        return this.turnosService.obtenerHistorialPorTurno(turnoId, filtros.metodoPago);
+    async obtenerHistorial(req, turnoId, filtros) {
+        return this.turnosService.obtenerHistorialPorTurno(turnoId, req.user.id, filtros.metodoPago);
     }
-    async cerrarTurno(turnoId) {
-        return this.turnosService.cerrarTurno(turnoId);
+    async cerrarTurno(req, turnoId) {
+        return this.turnosService.cerrarTurno(turnoId, req.user.id);
     }
 };
 exports.TurnosController = TurnosController;
+__decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
+    (0, common_1.Post)('iniciar'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], TurnosController.prototype, "iniciarTurno", null);
+__decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
+    (0, common_1.Get)('historial-cortes'),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], TurnosController.prototype, "obtenerHistorialCortes", null);
 __decorate([
     (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
     (0, common_1.Get)('activo'),
@@ -66,19 +89,23 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], TurnosController.prototype, "obtenerHistorialPaginado", null);
 __decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
     (0, common_1.Get)(':id/transacciones'),
-    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
-    __param(1, (0, common_1.Query)()),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(2, (0, common_1.Query)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, filtrar_transacciones_dto_1.FiltrarTransaccionesDto]),
+    __metadata("design:paramtypes", [Object, Number, filtrar_transacciones_dto_1.FiltrarTransaccionesDto]),
     __metadata("design:returntype", Promise)
 ], TurnosController.prototype, "obtenerHistorial", null);
 __decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
     (0, common_1.Patch)(':id/cerrar'),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
-    __param(0, (0, common_1.Param)('id', common_1.ParseIntPipe)),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Param)('id', common_1.ParseIntPipe)),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number]),
+    __metadata("design:paramtypes", [Object, Number]),
     __metadata("design:returntype", Promise)
 ], TurnosController.prototype, "cerrarTurno", null);
 exports.TurnosController = TurnosController = __decorate([

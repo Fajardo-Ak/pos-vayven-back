@@ -61,9 +61,16 @@ export declare class TurnosService {
     private readonly prisma;
     constructor(prisma: PrismaService);
     obtenerTurnoActivo(operadorId: number): Promise<TurnoActivoResponse>;
+    iniciarTurno(operadorId: number): Promise<TurnoActivoResponse>;
+    obtenerHistorialCortes(operadorId: number): Promise<{
+        id: number;
+        fechaInicio: Date;
+        fechaFin: Date | null;
+        totalRecaudado: number;
+    }[]>;
     obtenerResumenDashboard(operadorId: number): Promise<ResumenDashboardResponse>;
-    obtenerHistorialPorTurno(turnoId: number, metodoPago?: MetodoPago): Promise<HistorialTurnoResponse>;
-    cerrarTurno(turnoId: number): Promise<CierreTurnoResponse>;
+    obtenerHistorialPorTurno(turnoId: number, operadorId: number, metodoPago?: MetodoPago): Promise<HistorialTurnoResponse>;
+    cerrarTurno(turnoId: number, operadorId: number): Promise<CierreTurnoResponse>;
     obtenerHistorialPaginado(operadorId: number, filtros: FiltrarTransaccionesPaginadasDto): Promise<HistorialPaginadoResponse>;
     private mapearFilaATY;
     private calcularTotalesPorTurno;

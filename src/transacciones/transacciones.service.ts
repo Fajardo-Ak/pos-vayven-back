@@ -14,16 +14,14 @@ export class TransaccionesService {
     const { identificador, tipo, monto, metodoPago } = datos;
 
     // 1. Verificar que el operador tenga un Turno ABIERTO
-    let turno = await this.prisma.turno.findFirst({
+    const turno = await this.prisma.turno.findFirst({
       where: { operadorId, estado: 'ABIERTO' },
     });
 
-    // (TRUCO DE DESARROLLO: Si no has programado el botón de "Abrir Caja",
-    // te creamos un turno automáticamente aquí para que puedas hacer pruebas hoy)
     if (!turno) {
-      turno = await this.prisma.turno.create({
-        data: { operadorId, estado: 'ABIERTO' },
-      });
+      throw new BadRequestException(
+        'No se puede procesar la recarga. No hay un turno abierto para este operador.',
+      );
     }
 
     // 2. Buscar la tarjeta (por número de serie o por teléfono)
@@ -85,8 +83,8 @@ export class TransaccionesService {
   async crearTarjetaPrueba() {
     const nuevaTarjeta = await this.prisma.tarjetaVaYVen.create({
       data: {
-        numeroSerie: '5000000000111111',
-        telefono: '9999999999',
+        numeroSerie: '5000000000793555',
+        telefono: '9999999988',
         saldo: 0,
         activa: true,
       },
