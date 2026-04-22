@@ -67,21 +67,48 @@ let TurnosService = class TurnosService {
             orderBy: { fechaInicio: 'desc' },
         });
         if (!turno) {
-            return { turnoId: 0, totalRecaudado: 0, actividadReciente: [] };
+            return {
+                turnoId: 0,
+                fechaInicio: null,
+                totalRecaudado: 0,
+                totalEfectivo: 0,
+                totalTarjeta: 0,
+                totalTransacciones: 0,
+                actividadReciente: [],
+            };
         }
-        const agregado = await this.prisma.transaccion.aggregate({
-            where: { turnoId: turno.id, estado: 'COMPLETADA' },
-            _sum: { total: true },
-        });
-        const transacciones = await this.prisma.transaccion.findMany({
-            where: { turnoId: turno.id },
-            orderBy: { fecha: 'desc' },
-            take: 5,
-            select: { id: true, total: true, metodoPago: true, fecha: true },
-        });
+        const [agregadosPorMetodo, totalTransacciones, transacciones] = await this.prisma.$transaction([
+            this.prisma.transaccion.groupBy({
+                by: ['metodoPago'],
+                where: { turnoId: turno.id, estado: 'COMPLETADA' },
+                _sum: { total: true },
+                orderBy: { metodoPago: 'asc' },
+            }),
+            this.prisma.transaccion.count({
+                where: { turnoId: turno.id },
+            }),
+            this.prisma.transaccion.findMany({
+                where: { turnoId: turno.id },
+                orderBy: { fecha: 'desc' },
+                select: {
+                    id: true,
+                    total: true,
+                    metodoPago: true,
+                    estado: true,
+                    fecha: true,
+                },
+            }),
+        ]);
+        const grupos = agregadosPorMetodo;
+        const totalEfectivo = this.extraerSuma(grupos, filtrar_transacciones_dto_1.MetodoPago.EFECTIVO);
+        const totalTarjeta = this.extraerSuma(grupos, filtrar_transacciones_dto_1.MetodoPago.TARJETA);
         return {
             turnoId: turno.id,
-            totalRecaudado: Number(agregado._sum.total ?? 0),
+            fechaInicio: turno.fechaInicio,
+            totalRecaudado: totalEfectivo + totalTarjeta,
+            totalEfectivo,
+            totalTarjeta,
+            totalTransacciones,
             actividadReciente: transacciones.map((tx) => ({
                 ...tx,
                 total: Number(tx.total),
@@ -234,6 +261,7 @@ let TurnosService = class TurnosService {
             by: ['metodoPago'],
             where: { turnoId },
             _sum: { total: true },
+            orderBy: { metodoPago: 'asc' },
         });
         const grupos = agregados;
         const totalEfectivo = this.extraerSuma(grupos, filtrar_transacciones_dto_1.MetodoPago.EFECTIVO);

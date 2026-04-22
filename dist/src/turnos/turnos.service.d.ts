@@ -30,11 +30,16 @@ export interface EntradaActividadReciente {
     id: number;
     total: number;
     metodoPago: string;
+    estado: string;
     fecha: Date;
 }
 export interface ResumenDashboardResponse {
     turnoId: number;
+    fechaInicio: Date | null;
     totalRecaudado: number;
+    totalEfectivo: number;
+    totalTarjeta: number;
+    totalTransacciones: number;
     actividadReciente: EntradaActividadReciente[];
 }
 export interface FilaHistorialATY {
