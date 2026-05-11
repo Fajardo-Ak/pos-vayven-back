@@ -6,14 +6,20 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from 'src/prisma/prisma.service';
 
+/** Precio fijo de venta de la Tarjeta Verde Va y Ven en sucursales. */
+const PRECIO_TARJETA_VERDE = 25;
+
 @Injectable()
 export class TransaccionesService {
   constructor(private prisma: PrismaService) {}
 
+  // -------------------------------------------------------------------------
+  // Recarga de saldo
+  // -------------------------------------------------------------------------
+
   async procesarRecarga(datos: any, operadorId: number) {
     const { identificador, tipo, monto, metodoPago } = datos;
 
-    // 1. Verificar que el operador tenga un Turno ABIERTO
     const turno = await this.prisma.turno.findFirst({
       where: { operadorId, estado: 'ABIERTO' },
     });
@@ -24,7 +30,6 @@ export class TransaccionesService {
       );
     }
 
-    // 2. Buscar la tarjeta (por número de serie o por teléfono)
     const tarjeta = await this.prisma.tarjetaVaYVen.findUnique({
       where:
         tipo === 'tarjeta'
@@ -40,22 +45,17 @@ export class TransaccionesService {
       throw new BadRequestException('Esta tarjeta se encuentra bloqueada.');
     }
 
-    // 3. Ejecutar la Transacción Segura (ACID)
     try {
       const [tarjetaActualizada, ticket] = await this.prisma.$transaction([
-        // Acción A: Sumar el saldo a la tarjeta
         this.prisma.tarjetaVaYVen.update({
           where: { id: tarjeta.id },
           data: { saldo: { increment: monto } },
         }),
-
-        // Acción B: Guardar el registro de la venta
         this.prisma.transaccion.create({
           data: {
             turnoId: turno.id,
             total: monto,
             metodoPago: metodoPago,
-            // Cambiamos el arreglo por un objeto que incluye identificador y tipo
             detalle: {
               identificador: identificador,
               tipo: tipo,
@@ -72,14 +72,69 @@ export class TransaccionesService {
         nuevoSaldo: tarjetaActualizada.saldo,
         ticketId: ticket.id,
       };
-    } catch (error) {
+    } catch {
       throw new BadRequestException(
         'Error interno al procesar el pago. Intente de nuevo.',
       );
     }
   }
 
-  // --- RUTA TEMPORAL PARA CREAR UNA TARJETA DE PRUEBA ---
+  // -------------------------------------------------------------------------
+  // Venta de tarjeta fisica
+  // -------------------------------------------------------------------------
+
+  /**
+   * Registra la venta de una Tarjeta Verde Va y Ven fisica.
+   *
+   * No crea ni modifica registros en tarjetas_vayven porque la tarjeta
+   * no existe en el sistema hasta que el usuario la active. El detalle
+   * JSONB identifica la transaccion como venta para reportes futuros.
+   *
+   * El precio es fijo ($25) y se ignora cualquier monto enviado desde
+   * el cliente para evitar manipulacion.
+   *
+   * @param metodoPago  Metodo de pago seleccionado por el operador.
+   * @param operadorId  ID del operador autenticado via JWT.
+   */
+  async procesarVentaTarjeta(
+    metodoPago: string,
+    operadorId: number,
+  ): Promise<{ mensaje: string; ticketId: number; total: number }> {
+    const turno = await this.prisma.turno.findFirst({
+      where: { operadorId, estado: 'ABIERTO' },
+    });
+
+    if (!turno) {
+      throw new BadRequestException(
+        'No se puede procesar la venta. No hay un turno abierto para este operador.',
+      );
+    }
+
+    const ticket = await this.prisma.transaccion.create({
+      data: {
+        turnoId: turno.id,
+        total: PRECIO_TARJETA_VERDE,
+        metodoPago: metodoPago,
+        detalle: {
+          producto: 'TARJETA_VERDE',
+          tipo: 'venta',
+          precio: PRECIO_TARJETA_VERDE,
+        },
+        estado: 'COMPLETADA',
+      },
+    });
+
+    return {
+      mensaje: 'Venta de tarjeta exitosa',
+      ticketId: ticket.id,
+      total: PRECIO_TARJETA_VERDE,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Utilidades de prueba
+  // -------------------------------------------------------------------------
+
   async crearTarjetaPrueba() {
     const nuevaTarjeta = await this.prisma.tarjetaVaYVen.create({
       data: {

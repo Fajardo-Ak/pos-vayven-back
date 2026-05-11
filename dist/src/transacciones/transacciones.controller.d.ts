@@ -12,9 +12,26 @@ export declare class TransaccionesController {
             activa: boolean;
         };
     }>;
-    recargar(body: any, req: any): Promise<{
+    recargar(body: any, req: {
+        user: {
+            id: number;
+            sub: number;
+        };
+    }): Promise<{
         mensaje: string;
         nuevoSaldo: number;
         ticketId: number;
+    }>;
+    venderTarjeta(body: {
+        metodoPago: string;
+    }, req: {
+        user: {
+            id: number;
+            sub: number;
+        };
+    }): Promise<{
+        mensaje: string;
+        ticketId: number;
+        total: number;
     }>;
 }

@@ -5,26 +5,52 @@ import {
   Body,
   UseGuards,
   Request,
-  Get,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
-import { TransaccionesService } from './transacciones.service';
 import { AuthGuard } from '@nestjs/passport';
+import { TransaccionesService } from './transacciones.service';
 
 @Controller('transacciones')
 export class TransaccionesController {
   constructor(private readonly transaccionesService: TransaccionesService) {}
 
-  // === 1. NUESTRA RUTA PÚBLICA PARA PROCESAR RECARGAS ===
+  /** POST /transacciones/crear-tarjeta-prueba — ruta publica de utilidad. */
   @Post('crear-tarjeta-prueba')
   crearTarjetaPrueba() {
     return this.transaccionesService.crearTarjetaPrueba();
   }
 
-  // === 2. LA RUTA PROTEGIDA DE RECARGAS ===
+  /** POST /transacciones/recarga — procesa una recarga de saldo. */
   @UseGuards(AuthGuard('jwt'))
   @Post('recarga')
-  async recargar(@Body() body: any, @Request() req) {
+  async recargar(
+    @Body() body: any,
+    @Request() req: { user: { id: number; sub: number } },
+  ) {
     const operadorId = req.user.id || req.user.sub;
-    return await this.transaccionesService.procesarRecarga(body, operadorId);
+    return this.transaccionesService.procesarRecarga(body, operadorId);
+  }
+
+  /**
+   * POST /transacciones/venta-tarjeta — registra la venta de una Tarjeta Verde.
+   *
+   * El precio ($25) lo fija el backend — el cliente solo envia el metodo de pago.
+   * Requiere JWT: el turno activo se resuelve internamente por operadorId.
+   *
+   * Body: { metodoPago: "EFECTIVO" | "TARJETA" }
+   */
+  @UseGuards(AuthGuard('jwt'))
+  @Post('venta-tarjeta')
+  @HttpCode(HttpStatus.OK)
+  async venderTarjeta(
+    @Body() body: { metodoPago: string },
+    @Request() req: { user: { id: number; sub: number } },
+  ) {
+    const operadorId = req.user.id || req.user.sub;
+    return this.transaccionesService.procesarVentaTarjeta(
+      body.metodoPago,
+      operadorId,
+    );
   }
 }

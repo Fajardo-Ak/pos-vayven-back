@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.TransaccionesService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const PRECIO_TARJETA_VERDE = 25;
 let TransaccionesService = class TransaccionesService {
     prisma;
     constructor(prisma) {
@@ -63,9 +64,35 @@ let TransaccionesService = class TransaccionesService {
                 ticketId: ticket.id,
             };
         }
-        catch (error) {
+        catch {
             throw new common_1.BadRequestException('Error interno al procesar el pago. Intente de nuevo.');
         }
+    }
+    async procesarVentaTarjeta(metodoPago, operadorId) {
+        const turno = await this.prisma.turno.findFirst({
+            where: { operadorId, estado: 'ABIERTO' },
+        });
+        if (!turno) {
+            throw new common_1.BadRequestException('No se puede procesar la venta. No hay un turno abierto para este operador.');
+        }
+        const ticket = await this.prisma.transaccion.create({
+            data: {
+                turnoId: turno.id,
+                total: PRECIO_TARJETA_VERDE,
+                metodoPago: metodoPago,
+                detalle: {
+                    producto: 'TARJETA_VERDE',
+                    tipo: 'venta',
+                    precio: PRECIO_TARJETA_VERDE,
+                },
+                estado: 'COMPLETADA',
+            },
+        });
+        return {
+            mensaje: 'Venta de tarjeta exitosa',
+            ticketId: ticket.id,
+            total: PRECIO_TARJETA_VERDE,
+        };
     }
     async crearTarjetaPrueba() {
         const nuevaTarjeta = await this.prisma.tarjetaVaYVen.create({

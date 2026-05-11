@@ -14,8 +14,8 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TransaccionesController = void 0;
 const common_1 = require("@nestjs/common");
-const transacciones_service_1 = require("./transacciones.service");
 const passport_1 = require("@nestjs/passport");
+const transacciones_service_1 = require("./transacciones.service");
 let TransaccionesController = class TransaccionesController {
     transaccionesService;
     constructor(transaccionesService) {
@@ -26,7 +26,11 @@ let TransaccionesController = class TransaccionesController {
     }
     async recargar(body, req) {
         const operadorId = req.user.id || req.user.sub;
-        return await this.transaccionesService.procesarRecarga(body, operadorId);
+        return this.transaccionesService.procesarRecarga(body, operadorId);
+    }
+    async venderTarjeta(body, req) {
+        const operadorId = req.user.id || req.user.sub;
+        return this.transaccionesService.procesarVentaTarjeta(body.metodoPago, operadorId);
     }
 };
 exports.TransaccionesController = TransaccionesController;
@@ -45,6 +49,16 @@ __decorate([
     __metadata("design:paramtypes", [Object, Object]),
     __metadata("design:returntype", Promise)
 ], TransaccionesController.prototype, "recargar", null);
+__decorate([
+    (0, common_1.UseGuards)((0, passport_1.AuthGuard)('jwt')),
+    (0, common_1.Post)('venta-tarjeta'),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", Promise)
+], TransaccionesController.prototype, "venderTarjeta", null);
 exports.TransaccionesController = TransaccionesController = __decorate([
     (0, common_1.Controller)('transacciones'),
     __metadata("design:paramtypes", [transacciones_service_1.TransaccionesService])

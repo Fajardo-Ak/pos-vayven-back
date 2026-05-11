@@ -32,6 +32,7 @@ export interface EntradaActividadReciente {
     metodoPago: string;
     estado: string;
     fecha: Date;
+    detalle: unknown;
 }
 export interface ResumenDashboardResponse {
     turnoId: number;

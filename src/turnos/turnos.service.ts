@@ -50,6 +50,7 @@ export interface EntradaActividadReciente {
   metodoPago: string;
   estado: string;
   fecha: Date;
+  detalle: unknown;
 }
 
 export interface ResumenDashboardResponse {
@@ -66,6 +67,8 @@ export interface ResumenDashboardResponse {
 interface DetalleTransaccion {
   identificador?: string;
   tipo?: string;
+  producto?: string;
+  precio?: number;
 }
 
 /** Fila del historial expandido con las 4 columnas que pide la ATY. */
@@ -175,11 +178,8 @@ export class TurnosService {
   /**
    * Resumen del turno activo para el panel de dashboard.
    *
-   * Incluye el total recaudado desglosado por metodo de pago, el conteo
-   * total de transacciones del turno, la fecha de inicio del turno para
-   * calcular el tiempo de actividad en el frontend, y toda la actividad
-   * del turno con su estado para que el frontend pueda diferenciar
-   * visualmente completadas, canceladas, ajustadas y errores.
+   * Incluye el campo detalle de cada transaccion para que el frontend
+   * pueda diferenciar visualmente recargas de ventas de tarjeta.
    *
    * @param operadorId  ID del operador autenticado via JWT.
    */
@@ -223,6 +223,7 @@ export class TurnosService {
             metodoPago: true,
             estado: true,
             fecha: true,
+            detalle: true,
           },
         }),
       ]);
@@ -333,9 +334,6 @@ export class TurnosService {
   /**
    * Historial expandido con paginacion y filtros ATY.
    *
-   * NOTA sobre el campo detalle: se asume estructura
-   * { identificador: string, tipo: "tarjeta"|"telefono" }.
-   *
    * @param operadorId  ID del operador autenticado.
    * @param filtros     Parametros de paginacion y filtrado.
    */
@@ -430,6 +428,14 @@ export class TurnosService {
   // Helpers privados
   // -------------------------------------------------------------------------
 
+  /**
+   * Mapea una fila de Prisma al formato ATY.
+   *
+   * Detecta el tipo de operacion en este orden de prioridad:
+   *   1. detalle.tipo === "venta"    → "Venta de Tarjeta"
+   *   2. detalle.tipo === "telefono" → "Recarga Telefono"
+   *   3. cualquier otro             → "Recarga Tarjeta"
+   */
   private mapearFilaATY(transaccion: {
     id: number;
     total: number;
@@ -439,15 +445,21 @@ export class TurnosService {
     detalle: unknown;
   }): FilaHistorialATY {
     const detalle = (transaccion.detalle as DetalleTransaccion) ?? {};
-    const identificador = detalle.identificador ?? 'N/D';
     const tipoDetalle = detalle.tipo ?? 'tarjeta';
+    const identificador = detalle.identificador ?? 'N/D';
+
+    const tipoOperacion =
+      tipoDetalle === 'venta'
+        ? 'Venta de Tarjeta'
+        : tipoDetalle === 'telefono'
+          ? 'Recarga Telefono'
+          : 'Recarga Tarjeta';
 
     return {
       id: transaccion.id,
       folio: transaccion.id.toString().padStart(6, '0'),
       fechaHora: transaccion.fecha,
-      tipoOperacion:
-        tipoDetalle === 'telefono' ? 'Recarga Telefono' : 'Recarga Tarjeta',
+      tipoOperacion,
       numeroTarjeta: identificador,
       total: Number(transaccion.total),
       metodoPago: transaccion.metodoPago,

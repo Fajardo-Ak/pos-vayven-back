@@ -96,6 +96,7 @@ let TurnosService = class TurnosService {
                     metodoPago: true,
                     estado: true,
                     fecha: true,
+                    detalle: true,
                 },
             }),
         ]);
@@ -243,13 +244,18 @@ let TurnosService = class TurnosService {
     }
     mapearFilaATY(transaccion) {
         const detalle = transaccion.detalle ?? {};
-        const identificador = detalle.identificador ?? 'N/D';
         const tipoDetalle = detalle.tipo ?? 'tarjeta';
+        const identificador = detalle.identificador ?? 'N/D';
+        const tipoOperacion = tipoDetalle === 'venta'
+            ? 'Venta de Tarjeta'
+            : tipoDetalle === 'telefono'
+                ? 'Recarga Telefono'
+                : 'Recarga Tarjeta';
         return {
             id: transaccion.id,
             folio: transaccion.id.toString().padStart(6, '0'),
             fechaHora: transaccion.fecha,
-            tipoOperacion: tipoDetalle === 'telefono' ? 'Recarga Telefono' : 'Recarga Tarjeta',
+            tipoOperacion,
             numeroTarjeta: identificador,
             total: Number(transaccion.total),
             metodoPago: transaccion.metodoPago,

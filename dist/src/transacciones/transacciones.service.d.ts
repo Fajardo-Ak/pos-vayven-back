@@ -7,6 +7,11 @@ export declare class TransaccionesService {
         nuevoSaldo: number;
         ticketId: number;
     }>;
+    procesarVentaTarjeta(metodoPago: string, operadorId: number): Promise<{
+        mensaje: string;
+        ticketId: number;
+        total: number;
+    }>;
     crearTarjetaPrueba(): Promise<{
         mensaje: string;
         tarjeta: {
